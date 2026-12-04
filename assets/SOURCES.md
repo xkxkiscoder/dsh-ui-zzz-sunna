@@ -2,7 +2,7 @@
 
 本目录下的素材是为本插件搜集的《绝区零》千夏（Sunna）、愛芮、南宮羽与「妄想天使」阵营美术，
 以及官方 Q 版桌布 / 贴图与启动动画视频。
-当前随包分发的共 **12.41 MB**（图片 5.15 MB + 启动动画视频 7.26 MB）。
+当前随包分发的共 **12.55 MB**（图片 5.29 MB + 启动动画视频 7.26 MB）。
 
 ## 目录分组
 
@@ -109,7 +109,8 @@ miHoYo / HoYoverse，随包仅作非商业二创展示。
 | 分组目录 | 文件 | 尺寸 | 用途 |
 | --- | --- | --- | --- |
 | `backgrounds/wangxiang-tianshi/` | `desktop-01..06.webp` | 3840×2160 | 「背景」预设桌面桌布候选 |
-| `icons/wangxiang-tianshi/` | `wangxiang-tianshi.webp` | 30×27 | 阵营 logo，当前仅存包 |
+| `backgrounds/wangxiang-tianshi/` | `five-subjects.webp` | 1290×863 | 五人整体立绘，贴输入框右侧装饰 |
+| `icons/wangxiang-tianshi/` | `wangxiang-tianshi.webp` | 30×27 | 画板折叠图标 |
 | `backgrounds/airui/` | `banner-01..03.webp` | 900×495 | 「背景」预设候选 |
 | `backgrounds/nangongyu/` | `banner-01..03.webp` | 900×495 | 「背景」预设候选 |
 | `icons/airui/` | `airui-01..06.webp` | 512×512 | 挂件候选「愛芮 01–06」 |
