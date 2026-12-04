@@ -2,10 +2,10 @@
  * The surfaces Sunna's palette reaches that the token seam cannot, built from
  * the slots in `slots.ts`.
  *
- * The background is a screen-space blend, not a real background: every app
- * surface paints an opaque --dsw-alias-bg-* token, so anything under the app
- * tree is invisible. It therefore rides above the tree, with a mode pair that
- * survives each ground.
+ * The background is a screen-space ground below #root. The shell chrome that should
+ * show it (frame, sidebar, centre column, right track, bottom row, conversation root)
+ * opts out of its own background; portalled menus, dialogs and global pages keep their
+ * first-party opaque grounds, so only decoration is transparent.
  *
  * The background stays a body::after pseudo-element rather than an element.
  * mix-blend-mode only composites inside the nearest stacking context, so a
@@ -27,10 +27,11 @@
  * green.
  *
  * Both are coupled to first-party structure: the selector below names
- * ui-sidebar-right's attribute, and the blend needs the base backgrounds to
- * stay opaque. If either moves, re-point here rather than at the shell.
+ * ui-sidebar-right's attribute, and the transparency allowlist names the shell
+ * frame, its columns and the conversation root. If either moves, re-point here
+ * rather than at the shell.
  */
-import { BACKGROUND_BLEND, assetUrl, defaultTheme, layerById, resolveLayer } from './slots.ts'
+import { BACKGROUND_BLEND, MSG_BG_FLAG, MSG_RADIUS_DEFAULT, MSG_RADIUS_VARIABLE, MSG_TINT_DEFAULT, MSG_TINT_VARIABLE, assetUrl, defaultTheme, layerById, resolveLayer } from './slots.ts'
 import type { ResolvedLayer } from './slots.ts'
 
 /** Id of the injected skin sheet, so re-registration replaces it instead of stacking. */
@@ -79,6 +80,12 @@ function fallback(id: string, field: 'size' | 'position' | 'opacity', scale = 1)
   return String(shipped(id).defaults[field] / scale)
 }
 
+/** Shipped default of the second position axis, for the free-standing figure. */
+function fallbackY(id: string): string {
+  const defaults = shipped(id).defaults
+  return String(defaults.positionY ?? defaults.position)
+}
+
 /** Sheet applied over the composed theme, derived from the default theme's art. */
 export function buildSkinCss(): string {
   // Fallbacks keep every surface painted even when the board never mounts. They
@@ -99,6 +106,14 @@ export function buildSkinCss(): string {
 
   const rules: string[] = [
     `
+/* The wallpaper is a ground, not a tint over the UI. Put the app above it so menus,
+   dialogs and global pages keep their own first-party grounds; the shell chrome that
+   should show the art opts out below. */
+#root {
+  position: relative;
+  z-index: 2;
+}
+
 body:not([data-ds-dark-theme]) [data-sidebar-right-open] {
   --dsw-alias-bg-base: ${SKIN_PANEL_LIGHT.bg};
   --dsw-alias-label-primary: ${SKIN_PANEL_LIGHT['label-primary']};
@@ -108,35 +123,37 @@ body:not([data-ds-dark-theme]) [data-sidebar-right-open] {
   --dsw-alias-border-l4: ${SKIN_PANEL_LIGHT['border-l4']};
 }
 
-/* Standing figures: one shared box, each side owning its own height, opacity,
-   image and inward nudge so the board can drive them independently. */
+/* Standing figures are free fixed elements: both axes come from the board, so neither
+   is tied to a column or an edge. Each is anchored by its bottom centre, which keeps
+   the feet on the selected Y while X moves it across the window. */
 .${FIGURE_CLASS} {
   position: fixed;
-  bottom: 0;
-  /* Wider than any figure, so contain sizes the art by height alone. */
-  width: 46vw;
-  max-width: 640px;
   background-repeat: no-repeat;
   background-position: bottom center;
   background-size: contain;
   pointer-events: none;
-  z-index: 9999;
+  /* Above the wallpaper ground, below the app tree (z-index 2), so cards and the composer\n     always cover the figures. */
+  z-index: 1;
 }
 
 .${FIGURE_LEFT_CLASS} {
-  left: 0;
+  left: calc(var(--dsz-left-pos, ${fallback('left', 'position')}) * 1vw);
+  top: calc(var(--dsz-left-pos-y, ${fallbackY('left')}) * 1vh);
+  width: min(70vw, 760px);
   height: calc(var(--dsz-left-size, ${fallback('left', 'size')}) * 1vh);
+  transform: translate(-50%, -100%);
   opacity: var(--dsz-left-opacity, ${fallback('left', 'opacity', 100)});
   background-image: var(--dsz-left-image, ${leftArt});
-  transform: translateX(calc(var(--dsz-left-pos, ${fallback('left', 'position')}) * 1.2px));
 }
 
 .${FIGURE_RIGHT_CLASS} {
-  right: 0;
+  left: calc(var(--dsz-right-pos, ${fallback('right', 'position')}) * 1vw);
+  top: calc(var(--dsz-right-pos-y, ${fallbackY('right')}) * 1vh);
+  width: min(70vw, 760px);
   height: calc(var(--dsz-right-size, ${fallback('right', 'size')}) * 1vh);
+  transform: translate(-50%, -100%);
   opacity: var(--dsz-right-opacity, ${fallback('right', 'opacity', 100)});
   background-image: var(--dsz-right-image, ${rightArt});
-  transform: translateX(calc(var(--dsz-right-pos, ${fallback('right', 'position')}) * -1.2px));
 }
 
 /* The pet is the one surface the pointer has to reach, because it is dragged into
@@ -196,7 +213,7 @@ body::after {
   /* Clear the desktop caption, so the top bar stays one continuous strip
      instead of having the figure's head poke through it. */
   top: var(--dsh-windows-titlebar-height, 0px);
-  z-index: 9998;
+  z-index: 0;
   background-image: var(--dsz-background-image, url("${background}"));
   background-size: auto calc(var(--dsz-background-size, ${fallback('background', 'size')}) * 1%);
   background-position: calc(var(--dsz-background-pos, ${fallback('background', 'position')}) * 1%) 50%;
@@ -219,57 +236,47 @@ body[data-ds-dark-theme]::after {
 }`)
   }
 
-  const sidebarArt = shipped('sidebar')
-  const sidebar = assetUrl(sidebarArt.file)
-  if (sidebar !== undefined) {
-    const sidebarDark = assetUrl(sidebarArt.fileDark ?? null)
-    const sidebarSeat = ':has(> [data-shell-overlay]) > div:first-of-type > [data-slot] > *'
-    // The wash is what the board's opacity slider actually moves, and it is
-    // assembled here rather than handed in finished from the board. A custom
-    // property resolves its var() references on the element that *declares* it,
-    // and --dsw-specific-sidebar-fill exists only down here at the sidebar: a
-    // color-mix() naming it, declared on :root where the board writes, collapses
-    // to guaranteed-invalid — and because this sheet reads such a value with a
-    // fallback, the fallback would win on every drag and the opacity control
-    // would look dead. So the board publishes the layer's plain opacity fraction
-    // and the token stays in this sheet, on the element that actually has it.
-    const washStrength = `calc((1 - var(--dsz-sidebar-opacity, ${fallback('sidebar', 'opacity', 100)})) * 100%)`
-    const washColor = `color-mix(in srgb, var(--dsw-specific-sidebar-fill) ${washStrength}, transparent)`
-    const wash = `linear-gradient(${washColor}, ${washColor})`
-    // The dark variant carries its own size and vertical position, because the
-    // two figures do not fill their frames alike: one size value would make the
-    // light and dark sidebars read as different sizes.
-    const darkScale = (sidebarArt.darkDefaults?.scale ?? 100) / 100
-    const darkPosition = sidebarArt.darkDefaults?.position ?? 100
-    // A mode swap has to go through its own variable. The board publishes these
-    // as inline custom properties on :root, and an inline declaration outranks
-    // any stylesheet rule, so the dark block below cannot restate
-    // --dsz-sidebar-image — it would never win. Only `background-image` is
-    // restated: position and size are separate properties, and their shorthand
-    // lists still line up with the swapped image pair.
-    const darkSidebar = sidebarDark === undefined ? '' : `
+  // The shell is the transparency allowlist, independent of which page is open:
+  // every wrapper that contains the shell overlay (frame and any shell-level wrapper
+  // around it) drops its fill, as does every direct column of the frame (sidebar,
+  // centre, right track, bottom row), the sidebar's own root (its figure is a
+  // background-image, so only the fill is cleared), the composer seat and its stack,
+  // and the conversation root. Functional surfaces inside — menus, dialogs, global
+  // pages, cards — paint their own first-party backgrounds and stay opaque.
+  rules.push(`
+html body *:has([data-shell-overlay]),
+div:has(> [data-shell-overlay]) > *,
+:has(> [data-shell-overlay]) > div:first-of-type > [data-slot] > *,
+[data-shell-bottom],
+[data-composer-seat],
+[data-composer-seat] > *,
+div[data-phase]:has([data-conversation-content]):not([data-sidebar-right-open] *),
+[data-plugin-panel],
+[data-testid="task-manager-page"] {
+  background: transparent !important;
+}
 
-body[data-ds-dark-theme] ${sidebarSeat} {
-  background-image: ${wash}, var(--dsz-sidebar-image-dark, url("${sidebarDark}"));
-  background-position: 0 0, center calc(var(--dsz-sidebar-dark-pos, ${darkPosition}) * 1%);
-  background-size: 100% 100%, auto calc(var(--dsz-sidebar-size, ${fallback('sidebar', 'size')}) * var(--dsz-sidebar-dark-scale, ${darkScale}) * 1%);
-}`
-    rules.unshift(`
-/* Left sidebar: the sidebar root paints the fill colour, so the figure rides on
-   that element's own background layer — above its colour, beneath its content.
-   The frame has no id or data attribute, so it is reached through the overlay
-   seat it owns; its first column child is the sidebar column, and the slot
-   wrapper below that is a zero-size display:contents node, so the figure lands
-   on the root one level further in. A wash of the same fill sits between the
-   figure and the list so text keeps its contrast; the board raises or lowers
-   that wash through --dsz-sidebar-wash. */
-${sidebarSeat} {
-  background-image: ${wash}, var(--dsz-sidebar-image, url("${sidebar}"));
-  background-repeat: no-repeat;
-  background-position: 0 0, center calc(var(--dsz-sidebar-pos, ${fallback('sidebar', 'position')}) * 1%);
-  background-size: 100% 100%, auto calc(var(--dsz-sidebar-size, ${fallback('sidebar', 'size')}) * 1%);
-}${darkSidebar}`)
-  }
+/* The plugin page paints its sticky header with a generated fill; clearing only the
+   page root would leave a solid band over the wallpaper. The bar itself is marked
+   with data-natural, which is a stable first-party attribute. */
+[data-plugin-panel] [data-natural]::before {
+  background: transparent !important;
+}
+
+/* The sidebar's bottom fade is a gradient to the sidebar fill; left in place it keeps
+   painting an opaque band across the wallpaper even though the column itself is
+   transparent. Its class is _scrollFade_<hash> (capital F), so the shell's existing
+   _fade matcher misses it — match the module name directly and ignore the tag. */
+:has(> [data-shell-overlay]) > div:first-of-type [class*="scrollFade"] {
+  display: none !important;
+}`)
+
+  rules.push(`
+/* The sidebar column keeps its own 0.5px hairline, which disappears on a transparent
+   ground. Give the left/right column boundary an explicit 1px l2 line in every preset. */
+div:has(> [data-shell-overlay]) > div:first-of-type {
+  border-right: 1px solid var(--dsw-alias-border-l2, rgb(0 0 0 / 0.18)) !important;
+}`)
 
   rules.push(`
 /* Flush sidebar: a theme can ask for the column to take the content colour and be
@@ -306,6 +313,16 @@ html[data-dsz-flush-sidebar] :has(> [data-shell-overlay]) > div:first-of-type {
 }`)
 
   rules.push(`
+/* Settings dialog: the first-party panel carries only the 0.5px elevation stroke
+   of --dsw-alias-border-l4, which disappears against Sunna's figures and recolored
+   grounds. Give it the same l2 outline the board and the account button wear, so
+   the raised surface reads as raised. The panel is portalled beside #root, so the
+   data-shortcut-modal attribute — not a hashed module class — is the stable hook. */
+[data-shortcut-modal="settings"] {
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.16));
+}`)
+
+  rules.push(`
 /* Workspace browser bottom fade: an opaque gradient pinned to the list's bottom
    edge, transparent -> sidebar fill. Behind a figure it paints a band straight
    across the art, which is why the shell already drops it on the translucent
@@ -314,6 +331,24 @@ html[data-dsz-flush-sidebar] :has(> [data-shell-overlay]) > div:first-of-type {
    cannot be hit. */
 :has(> [data-shell-overlay]) > div:first-of-type span[class*="_fade"] {
   display: none;
+}`)
+
+  rules.push(`
+/* Per-message reading bubbles. User messages ship their own; the assistant transcript
+   is bare text on the wallpaper. The blend is now a ground below the app, so each
+   bubble is a semi-transparent veil over exactly one message: the art stays faintly
+   present through the tint while the text gets a calmer, rounded panel. The theme's
+   label colour is the opposite luminance in each mode, keeping the veil readable in
+   both. Applied per flow item, never to the whole column, so each message owns its own
+   panel. User/steering/turn-trigger rows already carry first-party chrome and are left
+   alone; question replies (the user's answer card) must not sit on an agent bubble
+   either, so a flow item containing [data-question-reply] is skipped. Hidden and empty
+   seats contribute nothing. */
+html[${MSG_BG_FLAG}] :is([data-chat-flow], [data-slot="conversation.chat.flow"])
+  > :is([data-chat-flow-kind], [data-chat-group-key]):not([data-chat-flow-kind="user"]):not([data-chat-flow-kind="steering"]):not([data-chat-flow-kind="turn-trigger"]):not(:has([data-question-reply])):not([hidden]):not(:empty) {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #e8f3ef) calc(var(${MSG_TINT_VARIABLE}, ${String(MSG_TINT_DEFAULT)}) * 1%), transparent);
+  border-radius: calc(var(${MSG_RADIUS_VARIABLE}, ${String(MSG_RADIUS_DEFAULT)}) * 1px);
+  padding: 6px 10px;
 }`)
 
   return rules.join('\n')
@@ -538,6 +573,16 @@ export function buildBoardCss(): string {
 .${BOARD_CLASS}__row output {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* A switch row: checkbox plus its label, no range track or value cell. */
+.${BOARD_CLASS}__row--toggle {
+  grid-template-columns: auto 1fr;
+  cursor: pointer;
+}
+
+.${BOARD_CLASS}__row--toggle input[type="checkbox"] {
+  accent-color: var(--dsw-alias-state-business-primary, #3fd0bc);
 }
 
 .${BOARD_CLASS}__reset {

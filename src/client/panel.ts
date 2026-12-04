@@ -8,7 +8,7 @@
  * and tuning one theme never disturbs another. Storage is best-effort: a blocked
  * or full store costs persistence, never the live tweak.
  */
-import { CONTENT_BG_DEFAULT, CONTENT_BG_VARIABLE, LAYERS, THEMES, assetUrl, canonicalThemeId, defaultTheme, pickedVariant, resolveLayer, themeById } from './slots.ts'
+import { CONTENT_BG_DEFAULT, CONTENT_BG_VARIABLE, LAYERS, MSG_BG_DEFAULT, MSG_BG_FLAG, MSG_RADIUS_DEFAULT, MSG_RADIUS_VARIABLE, MSG_TINT_DEFAULT, MSG_TINT_VARIABLE, THEMES, assetUrl, canonicalThemeId, defaultTheme, pickedVariant, resolveLayer, themeById } from './slots.ts'
 import type { LayerSpec, LayerVariant, ResolvedLayer, ThemePack } from './slots.ts'
 import { BOARD_CLASS, BOARD_STYLE_ID, buildBoardCss } from './skin.ts'
 import { SPLASH_DURATION_DEFAULT, SPLASH_DURATION_KEY, loadSplashDuration } from './splash.ts'
@@ -21,7 +21,7 @@ const STORAGE_KEY = 'dsh-ui-zzz-sunna:board'
  * shipped default move, without changing what the user sees mid-flight — see
  * `migrate`.
  */
-const STATE_VERSION = 3
+const STATE_VERSION = 10
 
 /**
  * The factor the v1 stylesheet applied to the backdrop opacity. A slider at 100
@@ -35,11 +35,9 @@ interface LayerState {
   visible: boolean
   size: number
   position: number
+  /** Second axis for the free-standing figure; unused by the other layers. */
+  positionY: number
   opacity: number
-  /** Size of the dark variant, as a percentage of the layer's own size. */
-  scaleDark: number
-  /** Vertical position of the dark variant. */
-  positionDark: number
   /** Which entry of the layer's variant list is drawn; ignored when it has none. */
   variant: number
 }
@@ -54,6 +52,16 @@ interface BoardState {
    * and switching the look must not silently change how much text sits on.
    */
   contentBg: number
+  /**
+   * Whether each assistant message gets its own semi-transparent rounded bubble, so
+   * bare transcript text reads off the wallpaper the way user bubbles already do.
+   * Global like `contentBg`: a legibility setting, not part of a theme's look.
+   */
+  msgBg: boolean
+  /** How much opposite-tone label colour each bubble mixes in, in percent. */
+  msgTint: number
+  /** Corner radius of each message bubble, in pixels. */
+  msgRadius: number
   layers: Record<string, Record<string, LayerState>>
 }
 
@@ -61,9 +69,8 @@ interface BoardState {
 function initialLayer(art: ResolvedLayer): LayerState {
   return {
     ...art.defaults,
+    positionY: art.defaults.positionY ?? 0,
     variant: art.defaults.variant ?? 0,
-    scaleDark: art.darkDefaults?.scale ?? 100,
-    positionDark: art.darkDefaults?.position ?? 100,
   }
 }
 
@@ -82,7 +89,7 @@ function layersOf(state: BoardState, theme: ThemePack): Record<string, LayerStat
 
 /** A fresh board state: the default theme, with nothing tuned yet. */
 function defaultState(): BoardState {
-  return { version: STATE_VERSION, theme: defaultTheme().id, contentBg: CONTENT_BG_DEFAULT, layers: {} }
+  return { version: STATE_VERSION, theme: defaultTheme().id, contentBg: CONTENT_BG_DEFAULT, msgBg: MSG_BG_DEFAULT, msgTint: MSG_TINT_DEFAULT, msgRadius: MSG_RADIUS_DEFAULT, layers: {} }
 }
 
 /** Copy whatever the stored entry provides onto a layer, field by field. */
@@ -92,9 +99,8 @@ function readLayer(target: LayerState, entry: unknown): void {
   if (typeof record.visible === 'boolean') target.visible = record.visible
   if (typeof record.size === 'number') target.size = record.size
   if (typeof record.position === 'number') target.position = record.position
+  if (typeof record.positionY === 'number') target.positionY = record.positionY
   if (typeof record.opacity === 'number') target.opacity = record.opacity
-  if (typeof record.scaleDark === 'number') target.scaleDark = record.scaleDark
-  if (typeof record.positionDark === 'number') target.positionDark = record.positionDark
   if (typeof record.variant === 'number') target.variant = record.variant
 }
 
@@ -108,6 +114,28 @@ function readLayer(target: LayerState, entry: unknown): void {
  * v3: the overlay theme now ships with its sidebar figure off, and an entry
  * stored before that still has it on. Anyone who wants the figure turns it on in
  * the board, and that choice is what gets stored from then on.
+ *
+ * v4: the two presets now share one wallpaper library, which opens with the portrait
+ * art. The old 背景 preset's list therefore shifts by one, and its figure opens on the
+ * uniform instead of the casual look; stored values are re-pointed rather than reset.
+ *
+ * v5: the standing figure became a free fixed element with two axes. The old single
+ * position was vertical, so it becomes the new Y and X starts at the default 12%.
+ *
+ * v6: the default seat moved to the bottom-left corner. Existing states carry their own
+ * X/Y, so they are re-pointed once; after that the board stores whatever the user picks.
+ *
+ * v7: the single standing figure became independent left and right figures. The old
+ * figure's tuning moves to the left layer; the right layer starts from its defaults.
+ *
+ * v8: the old portrait backdrop was removed from the shared wallpaper library, so every
+ * stored background index shifts down by one.
+ *
+ * v9: 立绘 starts with its background unchecked. Only that visibility flips; the tuned
+ * figure values stay exactly as the user left them.
+ *
+ * v10: the right figure's default seat is size 98 / X 86. States still sitting on the
+ * old 68 / 88 default are re-pointed; anything the user tuned is left alone.
  *
  * @param state - the state just read from storage, adjusted in place.
  * @param version - the schema version it was written under.
@@ -124,6 +152,56 @@ function migrate(state: BoardState, version: number): void {
   if (version < 3) {
     const sidebar = state.layers.overlay?.sidebar
     if (sidebar !== undefined) sidebar.visible = false
+  }
+  if (version < 4) {
+    const backdrop = state.layers.overlay?.background
+    if (backdrop !== undefined) backdrop.variant += 1
+    const sidebar = state.layers.overlay?.sidebar
+    if (sidebar !== undefined) sidebar.variant = 2
+  }
+  if (version < 5) {
+    for (const theme of THEMES) {
+      const sidebar = state.layers[theme.id]?.sidebar
+      if (sidebar !== undefined) {
+        sidebar.positionY = sidebar.position
+        sidebar.position = 12
+      }
+    }
+  }
+  if (version < 6) {
+    for (const theme of THEMES) {
+      const sidebar = state.layers[theme.id]?.sidebar
+      if (sidebar !== undefined) {
+        sidebar.position = 12
+        sidebar.positionY = 100
+      }
+    }
+  }
+  if (version < 7) {
+    for (const theme of THEMES) {
+      const layers = state.layers[theme.id]
+      const old = layers?.sidebar
+      if (layers === undefined || old === undefined) continue
+      layers.left = { ...old, position: 12, positionY: 100 }
+      delete layers.sidebar
+    }
+  }
+  if (version < 8) {
+    for (const theme of THEMES) {
+      const backdrop = state.layers[theme.id]?.background
+      if (backdrop !== undefined) backdrop.variant = Math.max(0, backdrop.variant - 1)
+    }
+  }
+  if (version < 9) {
+    const backdrop = state.layers.portrait?.background
+    if (backdrop !== undefined) backdrop.visible = false
+  }
+  if (version < 10) {
+    const right = state.layers.overlay?.right
+    if (right !== undefined && right.size === 68 && right.position === 88 && right.positionY === 100) {
+      right.size = 98
+      right.position = 86
+    }
   }
 }
 
@@ -152,6 +230,11 @@ function loadState(): BoardState {
   // a missing entry means the default rather than a corrupt state. The slider is
   // global, so it is read here and not out of any theme's layer map.
   if (typeof entries.contentBg === 'number') state.contentBg = entries.contentBg
+  // Same reasoning as the content slider: a state written before the message bubbles
+  // shipped simply lacks the fields, which means the shipped defaults, not corruption.
+  if (typeof entries.msgBg === 'boolean') state.msgBg = entries.msgBg
+  if (typeof entries.msgTint === 'number') state.msgTint = entries.msgTint
+  if (typeof entries.msgRadius === 'number') state.msgRadius = entries.msgRadius
 
   if (typeof entries.layers === 'object' && entries.layers !== null) {
     if (typeof entries.theme === 'string') state.theme = themeById(entries.theme).id
@@ -209,6 +292,11 @@ function applyState(state: BoardState): void {
   // sheet keys its rule off this flag, so it has to be published with the theme
   // rather than baked in at build time.
   root.toggleAttribute('data-dsz-flush-sidebar', theme.flushSidebar === true)
+  // The message bubbles are a legibility switch, not a theme value: published once for
+  // the whole board so the per-message rule follows it across themes.
+  root.toggleAttribute(MSG_BG_FLAG, state.msgBg)
+  root.style.setProperty(MSG_TINT_VARIABLE, String(state.msgTint))
+  root.style.setProperty(MSG_RADIUS_VARIABLE, String(state.msgRadius))
   const current = layersOf(state, theme)
   for (const layer of LAYERS) {
     const layerState = current[layer.id]
@@ -228,9 +316,8 @@ function applyState(state: BoardState): void {
     root.style.setProperty(`--dsz-${layer.id}-image-dark`, dark)
     root.style.setProperty(`--dsz-${layer.id}-size`, String(layerState.size))
     root.style.setProperty(`--dsz-${layer.id}-pos`, String(layerState.position))
+    root.style.setProperty(`--dsz-${layer.id}-pos-y`, String(layerState.positionY))
     root.style.setProperty(`--dsz-${layer.id}-opacity`, String(layerState.opacity / 100))
-    root.style.setProperty(`--dsz-${layer.id}-dark-scale`, String(layerState.scaleDark / 100))
-    root.style.setProperty(`--dsz-${layer.id}-dark-pos`, String(layerState.positionDark))
   }
 }
 
@@ -238,8 +325,11 @@ function applyState(state: BoardState): void {
 function clearState(): void {
   const root = document.documentElement
   root.removeAttribute('data-dsz-flush-sidebar')
+  root.removeAttribute(MSG_BG_FLAG)
+  root.style.removeProperty(MSG_TINT_VARIABLE)
+  root.style.removeProperty(MSG_RADIUS_VARIABLE)
   root.style.removeProperty(CONTENT_BG_VARIABLE)
-  const suffixes = ['image', 'image-dark', 'size', 'pos', 'opacity', 'dark-scale', 'dark-pos']
+  const suffixes = ['image', 'image-dark', 'size', 'pos', 'pos-y', 'opacity']
   for (const layer of LAYERS) {
     for (const suffix of suffixes) root.style.removeProperty(`--dsz-${layer.id}-${suffix}`)
   }
@@ -284,6 +374,30 @@ function sliderRow(
   })
 
   row.append(name, input, output)
+  return row
+}
+
+/**
+ * Build one labelled on/off row, for a setting that is a switch rather than a range.
+ * @param label - row label.
+ * @param checked - current value.
+ * @param onChange - receives the new value on every flip.
+ */
+function toggleRow(label: string, checked: boolean, onChange: (value: boolean) => void): HTMLElement {
+  const row = document.createElement('label')
+  row.className = `${BOARD_CLASS}__row ${BOARD_CLASS}__row--toggle`
+
+  const input = document.createElement('input')
+  input.type = 'checkbox'
+  input.checked = checked
+  input.addEventListener('change', () => {
+    onChange(input.checked)
+  })
+
+  const name = document.createElement('span')
+  name.textContent = label
+
+  row.append(input, name)
   return row
 }
 
@@ -397,11 +511,20 @@ function layerSection(
     // the drag; it keeps size and opacity.
     ...(layer.draggable === true
       ? []
-      : [sliderRow(layer.positionLabel, 0, 100, state.position,
-        value => String(Math.round(value)), value => {
-          state.position = value
-          onChange()
-        })]),
+      : [
+        sliderRow(layer.positionLabel, 0, 100, state.position,
+          value => String(Math.round(value)), value => {
+            state.position = value
+            onChange()
+          }),
+        ...(layer.positionYLabel === undefined
+          ? []
+          : [sliderRow(layer.positionYLabel, 0, 100, state.positionY,
+            value => String(Math.round(value)), value => {
+              state.positionY = value
+              onChange()
+            })]),
+      ]),
     sliderRow('透明度', 0, 100, state.opacity,
       value => `${String(Math.round(value))}%`, value => {
         state.opacity = value
@@ -411,23 +534,6 @@ function layerSection(
 
   if (variants.length > 0) {
     rows.append(variantRow(variants, state, art.defaults.variant ?? 0, onChange))
-  }
-
-  // A layer that ships two different figures also needs a size and a position for
-  // the dark one, because the two bodies do not fill their frames alike.
-  if (art.darkDefaults !== undefined) {
-    rows.append(
-      sliderRow('深色大小', 30, 150, state.scaleDark,
-        value => `${String(Math.round(value))}%`, value => {
-          state.scaleDark = value
-          onChange()
-        }),
-      sliderRow('深色位置', 0, 100, state.positionDark,
-        value => String(Math.round(value)), value => {
-          state.positionDark = value
-          onChange()
-        }),
-    )
   }
 
   section.append(head, rows)
@@ -478,6 +584,68 @@ function contentSection(state: BoardState, onChange: () => void): HTMLElement {
     sliderRow('透明度', 0, 100, state.contentBg,
       value => `${String(Math.round(value))}%`, value => {
         state.contentBg = value
+        onChange()
+      }),
+  )
+
+  section.append(head, rows)
+  return section
+}
+
+/**
+ * Per-message reading bubbles.
+ *
+ * Not a layer and not a theme value: there is no art behind it. The wallpaper is a
+ * ground below the app and only the conversation canvas lets it through; user messages
+ * ship a bubble but the assistant transcript is bare text. This switch gives each
+ * assistant flow item its own semi-transparent rounded veil, tinted with the theme's
+ * opposite-luminance label colour so it reads in both modes. The tint slider sets how
+ * solid the bubble is, the radius slider how rounded. Global like the content opacity,
+ * because it answers to legibility rather than to the look, and a theme switch must not
+ * reset it.
+ * @param state - board state, mutated in place.
+ * @param onChange - called after any mutation.
+ */
+function msgBgSection(state: BoardState, onChange: () => void): HTMLElement {
+  const section = document.createElement('section')
+  section.className = `${BOARD_CLASS}__layer`
+  section.toggleAttribute('data-open', true)
+
+  const head = document.createElement('div')
+  head.className = `${BOARD_CLASS}__name`
+  head.addEventListener('click', event => {
+    // The checkbox is the row's own control; leave its click alone.
+    if (event.target instanceof HTMLInputElement) return
+    section.toggleAttribute('data-open')
+  })
+
+  const text = document.createElement('span')
+  text.className = `${BOARD_CLASS}__label`
+  text.textContent = '消息背景'
+
+  const caret = document.createElement('span')
+  caret.className = `${BOARD_CLASS}__caret`
+  caret.textContent = '▸'
+
+  head.append(text, caret)
+
+  const rows = document.createElement('div')
+  rows.className = `${BOARD_CLASS}__rows`
+  rows.append(
+    toggleRow('每条消息垫底色', state.msgBg, value => {
+      state.msgBg = value
+      onChange()
+    }),
+    // Semi-transparent on purpose: higher reads as a more solid bubble, lower lets
+    // more of the wallpaper show through the message.
+    sliderRow('底色浓度', 0, 40, state.msgTint,
+      value => `${String(Math.round(value))}%`, value => {
+        state.msgTint = value
+        onChange()
+      }),
+    sliderRow('圆角', 0, 28, state.msgRadius,
+      value => `${String(Math.round(value))}px`, value => {
+        state.msgRadius = value
         onChange()
       }),
   )
@@ -639,7 +807,7 @@ function buildPanel(
     })
     picker.append(button)
   }
-  body.append(picker, contentSection(state, onChange), splashSection())
+  body.append(picker, contentSection(state, onChange), msgBgSection(state, onChange), splashSection())
 
   for (const layer of LAYERS) {
     const layerState = current[layer.id]

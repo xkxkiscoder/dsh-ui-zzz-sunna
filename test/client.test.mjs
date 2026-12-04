@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { LAYER_SOURCE, TOKENS } from '../src/client/tokens.ts'
-import { BOARD_CLASS, SKIN_PANEL_LIGHT, STYLE_ID, buildBoardCss, buildSkinCss } from '../src/client/skin.ts'
-import { BACKGROUND_BLEND, CONTENT_BG_DEFAULT, CONTENT_BG_VARIABLE, LAYERS, THEMES, assetUrl, defaultTheme, layerById, resolveLayer, themeById } from '../src/client/slots.ts'
+import { BOARD_CLASS, FIGURE_LEFT_CLASS, FIGURE_RIGHT_CLASS, SKIN_PANEL_LIGHT, STYLE_ID, buildBoardCss, buildSkinCss } from '../src/client/skin.ts'
+import { BACKGROUND_BLEND, CONTENT_BG_DEFAULT, CONTENT_BG_VARIABLE, LAYERS, MSG_BG_DEFAULT, MSG_BG_FLAG, MSG_RADIUS_DEFAULT, MSG_RADIUS_VARIABLE, MSG_TINT_DEFAULT, MSG_TINT_VARIABLE, THEMES, assetUrl, defaultTheme, layerById, resolveLayer, themeById } from '../src/client/slots.ts'
 import { ASSET_EXTENSIONS, ASSET_PREFIX } from '../src/paths.ts'
 
 const PACKAGE_NAME = 'dsh-ui-zzz-sunna'
@@ -181,26 +181,28 @@ test('a hidden slot resolves to no asset, an open one to the served prefix', () 
   // This is the hide switch: null means the element is never appended, so a
   // typo here reads as "the skin did nothing".
   assert.equal(assetUrl(null), undefined)
-  assert.equal(assetUrl('portrait.webp'), `${ASSET_PREFIX}/portrait.webp`)
+  assert.equal(assetUrl('backgrounds/sunna/portrait.webp'), `${ASSET_PREFIX}/backgrounds/sunna/portrait.webp`)
 })
 
-test('the default theme ships one sidebar figure per mode', () => {
+test('the default theme ships one left figure per mode', () => {
   // Two modes pointing at the same file would make the theme split a no-op. They
-  // must be separate files: a mirrored figure cannot be a transform, because the
-  // sidebar art rides on the sidebar root's own background layer.
-  const sidebar = resolveLayer(defaultTheme(), layerById('sidebar'))
-  assert.notEqual(sidebar.file, null)
-  assert.notEqual(sidebar.fileDark, undefined)
-  assert.notEqual(sidebar.fileDark, null)
-  assert.notEqual(sidebar.file, sidebar.fileDark)
+  // must be separate files: the left figure carries its own dark cut.
+  const left = resolveLayer(defaultTheme(), layerById('left'))
+  assert.notEqual(left.file, null)
+  assert.notEqual(left.fileDark, undefined)
+  assert.notEqual(left.fileDark, null)
+  assert.notEqual(left.file, left.fileDark)
 })
 
-test('the overlay theme ships its backdrop without a sidebar figure', () => {
-  // The overlay theme is about the key art, so its figure is opt-in: a fresh
-  // profile should not stack a second character on top of the backdrop. The
-  // figure-led theme keeps its own on, so the two read differently out of the box.
-  assert.equal(resolveLayer(themeById('overlay'), layerById('sidebar')).defaults.visible, false)
-  assert.equal(resolveLayer(themeById('portrait'), layerById('sidebar')).defaults.visible, true)
+test('the 背景 preset hides both figures while 立绘 shows them', () => {
+  // The 背景 preset is about the key art, so both figures are opt-in there; the
+  // 立绘 preset opens with the left and right figures on and its background unchecked.
+  for (const id of ['left', 'right']) {
+    assert.equal(resolveLayer(themeById('overlay'), layerById(id)).defaults.visible, false)
+    assert.equal(resolveLayer(themeById('portrait'), layerById(id)).defaults.visible, true)
+  }
+  assert.equal(resolveLayer(themeById('portrait'), layerById('background')).defaults.visible, false)
+  assert.notEqual(resolveLayer(themeById('overlay'), layerById('background')).defaults.visible, false)
 })
 
 test('the overlay theme sits the sidebar flush against the content area', () => {
@@ -215,32 +217,44 @@ test('the overlay theme sits the sidebar flush against the content area', () => 
   assert.match(css, /html\[data-dsz-flush-sidebar\][^{]*\{[^}]*border-right: 1px solid/)
 })
 
-test('a theme can tune its dark figure separately so both modes read the same size', () => {
-  // One size value cannot fit two figures whose bodies fill their frames
-  // differently, so a dark variant may carry its own scale and position. They
-  // must be applied inside the dark block only, or light mode would inherit them.
-  const sidebar = resolveLayer(defaultTheme(), layerById('sidebar'))
-  assert.ok(sidebar.darkDefaults, 'the sidebar must declare dark tuning')
-  const { scale, position } = sidebar.darkDefaults
-  assert.ok(scale >= 50 && scale <= 150, `dark scale ${scale} is outside the slider's range`)
-  assert.ok(position >= 0 && position <= 100, `dark position ${position} is outside the slider's range`)
-
+test('the redundant dark-figure size and position controls are gone', () => {
+  // They duplicated the normal size/position pair and made the two presets' boards
+  // differ. Each figure now has exactly one set of controls.
+  for (const id of ['portrait', 'overlay']) {
+    for (const layer of ['left', 'right']) {
+      const figure = resolveLayer(themeById(id), layerById(layer))
+      assert.equal(figure.darkDefaults, undefined, `${id}/${layer} must not declare dark-figure tuning`)
+    }
+  }
   const css = buildSkinCss()
-  assert.match(css, /body\[data-ds-dark-theme\][^{]*\{[^}]*--dsz-sidebar-dark-scale/)
-  assert.match(css, /body\[data-ds-dark-theme\][^{]*\{[^}]*--dsz-sidebar-dark-pos/)
+  assert.doesNotMatch(css, /--dsz-(?:left|right|sidebar)-dark-scale/)
+  assert.doesNotMatch(css, /--dsz-(?:left|right|sidebar)-dark-pos/)
 })
 
-test('the sidebar wash is assembled in the sheet, never published by the board', () => {
-  // Regression guard for a dead opacity slider: the board writes its custom
-  // properties on :root, where --dsw-specific-sidebar-fill does not exist. If the
-  // sheet ever goes back to reading a board-made color-mix() of that token, the
-  // value collapses to guaranteed-invalid and the fallback silently wins.
-  const sidebar = resolveLayer(defaultTheme(), layerById('sidebar'))
+test('left and right figures are independent free fixed elements with both axes', () => {
+  // They used to be clipped to the sidebar column (left) or pinned to an edge (right).
+  // Both are now fixed elements: X/Y are board variables, so each can be parked
+  // anywhere, and opacity fades the art without touching any text.
   const css = buildSkinCss()
-  assert.match(css, new RegExp(`url\\("${ASSET_PREFIX}/${sidebar.file}"\\)`))
-  assert.match(css, new RegExp(`url\\("${ASSET_PREFIX}/${sidebar.fileDark}"\\)`))
-  assert.match(css, /calc\(\(1 - var\(--dsz-sidebar-opacity,/)
-  assert.match(css, /body\[data-ds-dark-theme\][^{]*\{[^}]*--dsz-sidebar-image-dark/)
+  const classes = { left: FIGURE_LEFT_CLASS, right: FIGURE_RIGHT_CLASS }
+
+  for (const [id, className] of Object.entries(classes)) {
+    const figure = resolveLayer(defaultTheme(), layerById(id))
+    assert.match(css, new RegExp(`\\.${className} \\{[^}]*left: calc\\(var\\(--dsz-${id}-pos`))
+    assert.match(css, new RegExp(`top: calc\\(var\\(--dsz-${id}-pos-y,`))
+    assert.match(css, new RegExp(`height: calc\\(var\\(--dsz-${id}-size`))
+    assert.match(css, new RegExp(`opacity: var\\(--dsz-${id}-opacity`))
+    assert.match(css, new RegExp(`url\\("${ASSET_PREFIX}/${figure.file}"\\)`))
+    assert.match(css, new RegExp(`--dsz-${id}-image-dark`))
+    assert.equal(layerById(id).positionYLabel, '纵向位置')
+  }
+
+  // Default seats: left bottom-left, right bottom-right with the tuned right values.
+  assert.equal(layerById('left').defaults.position, 12)
+  assert.equal(layerById('left').defaults.positionY, 100)
+  assert.equal(layerById('right').defaults.size, 98)
+  assert.equal(layerById('right').defaults.position, 86)
+  assert.equal(layerById('right').defaults.positionY, 100)
 })
 
 test('the board sheet styles a theme picker', () => {
@@ -261,6 +275,14 @@ test('the backdrop strength is the slider value, with no hidden factor', () => {
     assert.match(rule, /opacity: var\(--dsz-background-opacity, [\d.]+\)/)
     assert.doesNotMatch(rule, /\*/, `the backdrop opacity must not be scaled: ${rule}`)
   }
+})
+
+test('the settings dialog gets a visible border', () => {
+  // The first-party panel only carries the hairline elevation stroke, which is
+  // invisible on the recolored grounds. The hook is the portal panel's stable
+  // attribute, not its hashed module class.
+  const css = buildSkinCss()
+  assert.match(css, /\[data-shortcut-modal="settings"\]\s*\{[^}]*border: 1px solid var\(--dsw-alias-border-l2/)
 })
 
 test('the pet is dragged into place instead of positioned by a slider', () => {
@@ -319,16 +341,31 @@ test('a layer with variants offers art that exists and a default in range', asyn
   }
 })
 
-test('the overlay theme offers backdrop choices the figure theme does not', () => {
-  // The backdrop list belongs to the overlay theme, so the figure theme must not
-  // sprout a stray picker on its background row.
-  const overlay = resolveLayer(themeById('overlay'), layerById('background'))
-  const figure = resolveLayer(themeById('portrait'), layerById('background'))
-  assert.ok((overlay.variants?.length ?? 0) > 1, 'the overlay backdrop should offer several candidates')
-  assert.equal(figure.variants, undefined, 'the figure theme should offer no backdrop choice')
+test('both presets share the same figure and background libraries', () => {
+  // The two presets are starting states, not separate asset sets: 立绘 opens the
+  // figure and portrait art, 背景 hides the figure and opens the 09/08 pair, but both
+  // expose every figure and every wallpaper so either can be switched freely.
+  const portrait = themeById('portrait')
+  const overlay = themeById('overlay')
+  assert.equal(portrait.label, '立绘')
+  assert.equal(overlay.label, '背景')
+
+  for (const id of ['portrait', 'overlay']) {
+    for (const layer of ['left', 'right']) {
+      const figures = resolveLayer(themeById(id), layerById(layer)).variants ?? []
+      assert.ok(figures.length >= 3, `${id}/${layer} should offer the shared figure library`)
+    }
+    const backgrounds = resolveLayer(themeById(id), layerById('background')).variants ?? []
+    assert.ok(backgrounds.length >= 16, `${id} should offer the shared wallpaper library`)
+  }
+
+  const figureFiles = (id) => (resolveLayer(themeById(id), layerById('left')).variants ?? []).map(v => v.file)
+  const backgroundFiles = (id) => (resolveLayer(themeById(id), layerById('background')).variants ?? []).map(v => v.file)
+  assert.deepEqual(figureFiles('portrait'), figureFiles('overlay'))
+  assert.deepEqual(backgroundFiles('portrait'), backgroundFiles('overlay'))
 })
 
-test('exactly the default backdrop entry follows the mode, and it opens first', () => {
+test('exactly the default backdrop entry follows the mode, and 背景 opens on it', () => {
   // The shipped default follows the mode: 09 on a light page, 08 on a dark one. It
   // has to be an entry of its own — were the default also the 亮 entry, then in dark
   // mode picking 亮 would land on the same picture the default already shows, and
@@ -446,3 +483,70 @@ function ratio(first, second) {
   const [low, high] = [luminance(first), luminance(second)].sort((a, b) => a - b)
   return (high + 0.05) / (low + 0.05)
 }
+
+test('the message bubbles ship on, semi-transparent, and their shared names are single strings', () => {
+  // On by default because the assistant transcript is bare text on the wallpaper while
+  // user messages ship a bubble. The tint stays well below opaque so each bubble is
+  // semi-transparent, not a hard slab. The flag, tint and radius names are shared by the
+  // board that writes them and the sheet that reads them, so a typo wires nothing.
+  assert.equal(MSG_BG_DEFAULT, true)
+  assert.equal(MSG_BG_FLAG, 'data-dsz-msg-bg')
+  assert.equal(MSG_TINT_VARIABLE, '--dsz-msg-tint')
+  assert.equal(MSG_RADIUS_VARIABLE, '--dsz-msg-r')
+  assert.ok(MSG_TINT_DEFAULT > 0 && MSG_TINT_DEFAULT <= 40, 'the shipped bubble must stay semi-transparent')
+  assert.ok(MSG_RADIUS_DEFAULT > 0, 'the shipped bubble must be rounded')
+})
+
+test('the bubble rule tints each assistant flow item, not the whole column', () => {
+  // Per message, never one slab over the list: the selector must target the flow items
+  // themselves. It must spare the rows that already carry first-party chrome (user
+  // bubbles, steering, turn triggers) and skip hidden/empty seats, plus the user's
+  // answer card, which must not sit on an agent bubble. The colour must be
+  // the theme label (opposite luminance per mode) mixed toward transparent, read through
+  // the shared tint/radius variables, or the sliders drive nothing.
+  const css = buildSkinCss()
+  const rule = css.match(new RegExp(`html\\[${MSG_BG_FLAG}\\][^{]*\\{[^}]*\\}`))
+  assert.ok(rule, 'the per-message rule must exist and be gated by the flag')
+  assert.match(rule[0], /\[data-chat-flow-kind\]/)
+  assert.match(rule[0], /\[data-chat-group-key\]/)
+  assert.match(rule[0], /:not\(\[data-chat-flow-kind="user"\]\)/)
+  assert.match(rule[0], /:not\(:has\(\[data-question-reply\]\)\)/)
+  assert.match(rule[0], /:not\(\[hidden\]\):not\(:empty\)/)
+  assert.match(rule[0], /color-mix\(in srgb, var\(--dsw-alias-label-primary/)
+  assert.match(rule[0], new RegExp(`var\\(${MSG_TINT_VARIABLE},`))
+  assert.match(rule[0], new RegExp(`border-radius: calc\\(var\\(${MSG_RADIUS_VARIABLE},`))
+  // It must NOT be a mask over the blend nor a single column-wide background.
+  assert.doesNotMatch(rule[0], /mask-image/)
+})
+
+test('the wallpaper is a ground, and only shell chrome opts out of its background', () => {
+  // The ground sits below the app so menus, dialogs and global pages keep their own
+  // first-party backgrounds. The shell chrome that should show the art opts out:
+  // frame, sidebar column, centre column, right track, bottom row and conversation
+  // root. This keeps transparency a decoration-only choice rather than a page-wide
+  // tint, and it is why the sidebar and bottom row also show the wallpaper.
+  const css = buildSkinCss()
+  assert.match(css, /#root\s*\{[^}]*z-index: 2/)
+  const blend = css.match(/body::after\s*\{[^}]*\}/)
+  assert.ok(blend, 'the wallpaper ground must exist')
+  assert.match(blend[0], /z-index: 0/)
+  const allow = css.match(/html body \*:has\(\[data-shell-overlay\]\)[^{]*\{[^}]*background: transparent/s)
+  assert.ok(allow, 'the shell-chrome transparency allowlist must exist')
+  assert.match(allow[0], /div:has\(> \[data-shell-overlay\]\) > \*/)
+  assert.match(allow[0], /\[data-shell-bottom\]/)
+  assert.match(allow[0], /\[data-composer-seat\]/)
+  assert.match(allow[0], /data-conversation-content/)
+  assert.match(allow[0], /\[data-plugin-panel\]/)
+  assert.match(allow[0], /\[data-testid="task-manager-page"\]/)
+  assert.match(css, /\[data-plugin-panel\] \[data-natural\]::before\s*\{[^}]*background: transparent/)
+  assert.match(css, /div:has\(> \[data-shell-overlay\]\) > div:first-of-type\s*\{[^}]*border-right: 1px solid/)
+  assert.match(css, /\[class\*="scrollFade"\]\s*\{[^}]*display: none/)
+  assert.doesNotMatch(css, /role="menu"|data-shortcut-modal.*z-index/, 'functional overlays must not need a denylist')
+})
+
+test('the board styles a switch row', () => {
+  // The switch is a checkbox row, not a range; without its own grid template the
+  // label would be squeezed into the slider's value column.
+  const css = buildBoardCss()
+  assert.match(css, new RegExp(`\\.${BOARD_CLASS}__row--toggle`))
+})

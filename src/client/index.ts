@@ -5,6 +5,10 @@
  * user's light/dark/system preference are untouched; ui-theme folds the token
  * layer into its snapshot and ui-layout's presenter applies the result.
  *
+ * Each assistant message's reading bubble is pure stylesheet: the skin sheet tints
+ * every flow item toward the opposite luminance, which the wallpaper blend then
+ * suppresses over exactly that message (see `skin.ts`), so no measurement is needed.
+ *
  * The standalone surfaces mount unconditionally: their visibility, size,
  * position and opacity all ride on custom properties the tuning board writes,
  * so a surface that starts hidden must still exist to be turned back on.

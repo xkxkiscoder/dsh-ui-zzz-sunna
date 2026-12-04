@@ -20,7 +20,7 @@ const STYLE_ID = 'dsz-sunna-splash-style'
 const SPLASH_CLASS = 'dsz-sunna-splash'
 
 /** The clip, served by the host half's asset route. */
-const SPLASH_URL = `${ASSET_PREFIX}/sunna-splash.mp4`
+const SPLASH_URL = `${ASSET_PREFIX}/splash/sunna-splash.mp4`
 
 /** Shortest time the overlay stays up, so a failed clip cannot hide the UI. */
 const MIN_VISIBLE_MS = 600

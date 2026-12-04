@@ -20,7 +20,7 @@
  * like which key art backs the overlay theme). A theme's list wins.
  *
  * A layer `id` doubles as the custom-property infix: the board writes
- * `--dsz-<id>-image|image-dark|size|pos|opacity|dark-scale|dark-pos` and
+ * `--dsz-<id>-image|image-dark|size|pos|pos-y|opacity` and
  * `skin.ts` reads them, so a board change lands without rebuilding the sheet.
  */
 import { ASSET_PREFIX } from '../paths.ts'
@@ -30,6 +30,8 @@ export interface LayerDefaults {
   readonly visible: boolean
   readonly size: number
   readonly position: number
+  /** Second axis for layers that can be placed freely (the standing figure). */
+  readonly positionY?: number
   /** Percentage of full strength; higher reads as more solid. */
   readonly opacity: number
   /** Index into the layer's `variants`, for a layer that offers a choice. */
@@ -77,16 +79,6 @@ export interface ThemeLayer {
    */
   readonly variants?: readonly LayerVariant[]
   /**
-   * Size and vertical position of the dark variant, as percentages of the light
-   * one's. Two figures that do not fill their frames alike cannot be matched with
-   * a single size value, so the difference is corrected here. The board exposes
-   * both numbers as sliders.
-   */
-  readonly darkDefaults?: {
-    readonly scale: number
-    readonly position: number
-  }
-  /**
    * Overrides the layer's baseline geometry. Merged onto the baseline rather than
    * replacing it, so a theme can set only the field it cares about — for instance
    * which of its variants opens first.
@@ -101,10 +93,6 @@ export interface ResolvedLayer {
   readonly fileDark?: string | null | undefined
   readonly variants?: readonly LayerVariant[] | undefined
   readonly defaults: LayerDefaults
-  readonly darkDefaults?: {
-    readonly scale: number
-    readonly position: number
-  } | undefined
 }
 
 /** A complete look: one set of art, plus the geometry it starts from. */
@@ -132,6 +120,11 @@ export interface LayerSpec {
   readonly sizeRange: readonly [number, number]
   /** What the position control moves, named for the board row. */
   readonly positionLabel: string
+  /**
+   * Optional second axis. Present only for layers placed freely on the window
+   * (the standing figure); the first axis is `position`.
+   */
+  readonly positionYLabel?: string
   /**
    * Let the element be dragged anywhere on the window instead of being placed by
    * a position slider. Only sensible for a surface small enough not to matter if
@@ -161,59 +154,113 @@ export const BACKGROUND_BLEND = {
   dark: { blend: 'screen' as const },
 } as const
 
+/**
+ * Figures every preset can switch between. Declared on the layer rather than on a
+ * preset, because the two presets share one figure library: 立绘 only decides that
+ * the sidebar is visible by default, 背景 that it starts hidden.
+ */
+const FIGURE_VARIANTS: readonly LayerVariant[] = [
+  {
+    file: 'backgrounds/sunna/sunna-01-casual.webp',
+    fileDark: 'backgrounds/sunna/sunna-02-teatime-flip.webp',
+    label: '千夏 · 休闲',
+  },
+  { file: 'backgrounds/sunna/sunna-02-teatime-flip.webp', label: '千夏 · 茶歇（镜像）' },
+  { file: 'backgrounds/sunna/sunna-04-uniform.webp', label: '千夏 · 制服' },
+]
+
+/**
+ * Every wallpaper the background layer can switch between. Shared by both presets:
+ * 立绘 opens on the portrait art, 背景 opens on the mode-following 09/08 pair, and the
+ * board can swap to any other candidate without leaving the preset.
+ */
+const BACKGROUND_VARIANTS: readonly LayerVariant[] = [
+  {
+    file: 'backgrounds/sunna/sunna-09-art.webp',
+    fileDark: 'backgrounds/sunna/sunna-08-art.webp',
+    swatch: 'icons/sunna/sunna-bg-auto.webp',
+    label: '跟随明暗 · 浅 09 / 深 08',
+  },
+  { file: 'backgrounds/sunna/sunna-07-art.webp', label: '意象影画 · 绿粉' },
+  { file: 'backgrounds/sunna/sunna-08-art.webp', label: '意象影画 · 暗' },
+  { file: 'backgrounds/sunna/sunna-09-art.webp', label: '意象影画 · 亮' },
+  { file: 'backgrounds/wangxiang-tianshi/desktop-01.webp', label: '三人出击' },
+  { file: 'backgrounds/wangxiang-tianshi/desktop-02.webp', label: 'ANGEL 全员' },
+  { file: 'backgrounds/wangxiang-tianshi/desktop-03.webp', label: '客厅日常' },
+  { file: 'backgrounds/wangxiang-tianshi/desktop-04.webp', label: '舞台演出' },
+  { file: 'backgrounds/wangxiang-tianshi/desktop-05.webp', label: '街头旅行' },
+  { file: 'backgrounds/wangxiang-tianshi/desktop-06.webp', label: '合影' },
+  { file: 'backgrounds/airui/banner-01.webp', label: '爱芮影画 01' },
+  { file: 'backgrounds/airui/banner-02.webp', label: '爱芮影画 02' },
+  { file: 'backgrounds/airui/banner-03.webp', label: '爱芮影画 03' },
+  { file: 'backgrounds/nangongyu/banner-01.webp', label: '南宫羽影画 01' },
+  { file: 'backgrounds/nangongyu/banner-02.webp', label: '南宫羽影画 02' },
+  { file: 'backgrounds/nangongyu/banner-03.webp', label: '南宫羽影画 03' },
+]
+
 /** Board rows in display order. */
 export const LAYERS: readonly LayerSpec[] = [
   {
-    id: 'sidebar',
-    label: '侧栏立绘',
+    id: 'left',
+    label: '左立绘',
     sizeRange: [10, 150],
-    positionLabel: '纵向位置',
-    defaults: { visible: true, size: 75, position: 100, opacity: 45 },
+    positionLabel: '横向位置',
+    positionYLabel: '纵向位置',
+    variants: FIGURE_VARIANTS,
+    // Opens bottom-left; both axes are free, so the figure can be moved anywhere.
+    defaults: { visible: true, size: 75, position: 12, positionY: 100, opacity: 45 },
+  },
+  {
+    id: 'right',
+    label: '右立绘',
+    sizeRange: [10, 150],
+    positionLabel: '横向位置',
+    positionYLabel: '纵向位置',
+    variants: FIGURE_VARIANTS,
+    // Opens bottom-right with the tuned seat: size 98, X 86, feet on the floor.
+    defaults: { visible: true, size: 98, position: 86, positionY: 100, opacity: 45, variant: 2 },
   },
   {
     id: 'background',
-    label: '背景氛围',
+    label: '背景',
     sizeRange: [30, 220],
     positionLabel: '横向位置',
+    variants: BACKGROUND_VARIANTS,
     // Bars a figure from reading as wallpaper: the backdrop is a mix-blend layer
     // over the whole viewport, so past roughly a quarter strength it stops being
     // atmosphere and starts competing with the text.
     defaults: { visible: true, size: 110, position: 90, opacity: 20 },
   },
   {
-    id: 'left',
-    label: '左贴底立绘',
-    sizeRange: [20, 130],
-    positionLabel: '向内偏移',
-    defaults: { visible: true, size: 72, position: 0, opacity: 90 },
-  },
-  {
-    id: 'right',
-    label: '右贴底立绘',
-    sizeRange: [20, 130],
-    positionLabel: '向内偏移',
-    defaults: { visible: true, size: 72, position: 0, opacity: 90 },
-  },
-  {
     id: 'pet',
-    label: '右下挂件',
+    label: '挂件',
     sizeRange: [40, 220],
     positionLabel: '边距',
     // Dragged straight to wherever it belongs; the board keeps size and opacity.
     draggable: true,
-    // The seven expressions from the official sticker set. Shared by every theme,
-    // because they belong to the character rather than to a look. The confident
-    // smile opens first: at 120px the emphatic faces read as noise.
+    // Stickers grouped by character under assets/icons/. The 千夏 Q set opens first,
+    // followed by 愛芮 and 南宮羽, each with its character prefix in the label.
     variants: [
-      { file: 'sunna-14-chibi-shy.webp', label: '害羞' },
-      { file: 'sunna-14-chibi-tired.webp', label: '心累' },
-      { file: 'sunna-14-chibi-think.webp', label: '思考' },
-      { file: 'sunna-14-chibi-angry.webp', label: '生气' },
-      { file: 'sunna-14-chibi-confident.webp', label: '自信' },
-      { file: 'sunna-14-chibi-music.webp', label: '听歌' },
-      { file: 'sunna-14-chibi-cry.webp', label: '哭' },
+      { file: 'icons/sunna/sunna-15-q01.webp', label: '千夏 Q版 01' },
+      { file: 'icons/sunna/sunna-15-q02.webp', label: '千夏 Q版 02' },
+      { file: 'icons/sunna/sunna-15-q03.webp', label: '千夏 Q版 03' },
+      { file: 'icons/sunna/sunna-15-q04.webp', label: '千夏 Q版 04' },
+      { file: 'icons/sunna/sunna-15-q05.webp', label: '千夏 Q版 05' },
+      { file: 'icons/sunna/sunna-15-q06.webp', label: '千夏 Q版 06' },
+      { file: 'icons/airui/airui-01.webp', label: '愛芮 01' },
+      { file: 'icons/airui/airui-02.webp', label: '愛芮 02' },
+      { file: 'icons/airui/airui-03.webp', label: '愛芮 03' },
+      { file: 'icons/airui/airui-04.webp', label: '愛芮 04' },
+      { file: 'icons/airui/airui-05.webp', label: '愛芮 05' },
+      { file: 'icons/airui/airui-06.webp', label: '愛芮 06' },
+      { file: 'icons/nangongyu/nangongyu-01.webp', label: '南宮羽 01' },
+      { file: 'icons/nangongyu/nangongyu-02.webp', label: '南宮羽 02' },
+      { file: 'icons/nangongyu/nangongyu-03.webp', label: '南宮羽 03' },
+      { file: 'icons/nangongyu/nangongyu-04.webp', label: '南宮羽 04' },
+      { file: 'icons/nangongyu/nangongyu-05.webp', label: '南宮羽 05' },
+      { file: 'icons/nangongyu/nangongyu-06.webp', label: '南宮羽 06' },
     ],
-    defaults: { visible: true, size: 120, position: 24, opacity: 100, variant: 4 },
+    defaults: { visible: true, size: 120, position: 24, opacity: 100, variant: 0 },
   },
 ]
 
@@ -242,6 +289,41 @@ export const CONTENT_BG_DEFAULT = 100
 export const CONTENT_BG_VARIABLE = '--dsz-content-bg'
 
 /**
+ * Whether each assistant message gets its own reading bubble.
+ *
+ * User messages ship with a bubble; the assistant transcript is bare text sitting
+ * on the wallpaper. The wallpaper is a ground below the app, and only the conversation
+ * canvas lets it through, so each message bubble is a semi-transparent veil over exactly
+ * that message: the art stays faintly present while the text gets a calmer panel. The
+ * theme's label colour is the opposite luminance in each mode, keeping the veil readable
+ * in both. No layer surgery, no measurement, per message.
+ *
+ * Global rather than per-theme, like the content opacity: a legibility setting, so
+ * switching the look must not silently turn it off. On by default, because bare
+ * assistant text is the one surface that reads poorly out of the box.
+ */
+export const MSG_BG_DEFAULT = true
+
+/**
+ * How much of the opposite-tone label colour each bubble mixes in, in percent.
+ * Semi-transparent on purpose: the wallpaper stays faintly present through the bubble
+ * instead of the message becoming a hard slab.
+ */
+export const MSG_TINT_DEFAULT = 12
+
+/** Custom property carrying the tint percent, written by the board, read by the sheet. */
+export const MSG_TINT_VARIABLE = '--dsz-msg-tint'
+
+/** Corner radius of each message bubble, in pixels. */
+export const MSG_RADIUS_DEFAULT = 12
+
+/** Custom property carrying the radius, written by the board, read by the sheet. */
+export const MSG_RADIUS_VARIABLE = '--dsz-msg-r'
+
+/** Root attribute the board sets while per-message bubbles are on. */
+export const MSG_BG_FLAG = 'data-dsz-msg-bg'
+
+/**
  * The shipped themes, in board order. The first one is the default: it is what
  * `skin.ts` bakes in as the stylesheet fallback, so it paints even on a profile
  * where the board never mounts.
@@ -251,65 +333,51 @@ export const CONTENT_BG_VARIABLE = '--dsz-content-bg'
  */
 export const THEMES: readonly ThemePack[] = [
   {
-    // Figure-led: a standing figure in the sidebar, and the backdrop a soft wash
-    // of the same character.
+    // 立绘 preset: the standing figure opens visible, over the portrait backdrop.
+    // Both layers still expose the full shared variant lists, so the preset only
+    // decides what is enabled first, not what can be chosen.
     id: 'portrait',
     label: '立绘',
     layers: {
-      sidebar: {
-        file: 'sunna-01-casual.webp',
-        fileDark: 'sunna-02-teatime-flip.webp',
-        // Both figures ship cropped to their visible content, so their frames
-        // are nearly all body (99.6% and 98.9%) and one size setting already
-        // makes them stand the same height, with their feet on the same line at
-        // position 100. These stay neutral unless someone nudges the dark figure.
-        darkDefaults: { scale: 100, position: 100 },
+      left: {
+        file: 'backgrounds/sunna/sunna-01-casual.webp',
+        fileDark: 'backgrounds/sunna/sunna-02-teatime-flip.webp',
+        defaults: { variant: 0 },
       },
-      background: { file: 'portrait.webp' },
+      right: {
+        file: 'backgrounds/sunna/sunna-04-uniform.webp',
+        defaults: { variant: 2 },
+      },
+      background: {
+        file: 'backgrounds/sunna/sunna-09-art.webp',
+        fileDark: 'backgrounds/sunna/sunna-08-art.webp',
+        // 立绘 preset is about the figures: the wallpaper starts unchecked.
+        defaults: { visible: false, variant: 0 },
+      },
     },
   },
   {
-    // Overlay-led: the backdrop is the key art in its own colourway, and the
-    // sidebar carries a single sheet that serves both grounds.
+    // 背景 preset: both figures start hidden and the mode-following 09/08 pair opens.
+    // The column is flush, so the backdrop is the subject; enabling a figure or picking
+    // another wallpaper uses the same shared variant lists as 立绘.
     id: 'overlay',
-    label: '影画',
-    // The backdrop already covers the page, so the column drops its own fill and
-    // is divided from the content area by a hairline instead.
+    label: '背景',
     flushSidebar: true,
     layers: {
-      sidebar: {
-        // Opt-in: this theme is about the backdrop, so a fresh install does not
-        // stack a second character over the key art. The board can turn it back on.
-        file: 'sunna-04-uniform.webp',
-        defaults: { visible: false, size: 68, position: 100, opacity: 45 },
+      left: {
+        file: 'backgrounds/sunna/sunna-01-casual.webp',
+        fileDark: 'backgrounds/sunna/sunna-02-teatime-flip.webp',
+        defaults: { visible: false, size: 68, position: 12, positionY: 100, opacity: 45, variant: 0 },
+      },
+      right: {
+        file: 'backgrounds/sunna/sunna-04-uniform.webp',
+        defaults: { visible: false, opacity: 45, variant: 2 },
       },
       background: {
-        // `file`/`fileDark` are the pair the shipped look uses, and they stay as the
-        // stylesheet fallback for a profile where the board never mounts: 09 keeps a
-        // near-white ground, so `multiply` leaves only the figure and the neon type
-        // showing on a light page; 08 keeps a near-black one, so `screen` lights up
-        // only those on a dark page.
-        file: 'sunna-09-art.webp',
-        fileDark: 'sunna-08-art.webp',
-        // Backdrop alternatives, offered only under this theme, in a fixed order.
-        // The first is the shipped default and the only entry that follows the mode:
-        // 09 on a light page, 08 on a dark one. It carries a composite thumbnail —
-        // the two colourways side by side — instead of 09's own picture, because a
-        // thumbnail identical to the 亮 entry below would read as a duplicate, and
-        // picking it would then look like a no-op in dark mode.
-        // Every other entry paints both grounds with its own picture, so each one is
-        // reachable in either mode — including 09 in dark mode, which is only
-        // possible because the default is a separate entry.
-        // 12 (valentine) and 13 (birthday) stay in the package as spares but are not
-        // offered here, so neither appears in the picker.
-        variants: [
-          { file: 'sunna-09-art.webp', fileDark: 'sunna-08-art.webp', swatch: 'sunna-bg-auto.webp', label: '跟随明暗 · 浅 09 / 深 08' },
-          { file: 'sunna-07-art.webp', label: '意象影画 · 绿粉' },
-          { file: 'sunna-08-art.webp', label: '意象影画 · 暗' },
-          { file: 'sunna-09-art.webp', label: '意象影画 · 亮' },
-          { file: 'sunna-10-art-wide.webp', label: '旧梦的安可曲' },
-          { file: 'sunna-11-art-newyear.webp', label: '除夕贺图' },
-        ],
+        // `file`/`fileDark` are the stylesheet fallback for a profile where the board
+        // never mounts: 09 keeps a near-white ground, 08 a near-black one.
+        file: 'backgrounds/sunna/sunna-09-art.webp',
+        fileDark: 'backgrounds/sunna/sunna-08-art.webp',
         defaults: { variant: 0 },
       },
     },
@@ -363,7 +431,6 @@ export function resolveLayer(theme: ThemePack, layer: LayerSpec): ResolvedLayer 
     // Merged, not replaced: a theme that only wants to move the opening variant
     // keeps the layer's baseline size, position and opacity.
     defaults: { ...layer.defaults, ...art?.defaults },
-    darkDefaults: art?.darkDefaults,
   }
 }
 

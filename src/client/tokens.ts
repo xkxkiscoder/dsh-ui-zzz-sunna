@@ -64,8 +64,13 @@ export const TOKENS: ThemeTokenOverrides = {
   '--dsw-alias-bg-layer-1': { light: '#FFFFFF', dark: '#14201E' },
   '--dsw-alias-bg-layer-2': { light: '#EDF6F3', dark: '#1B2927' },
   '--dsw-alias-bg-overlay': { light: '#FFFFFF', dark: '#1F2E2B' },
-  '--dsw-alias-border-l1': { light: '#D8E8E3', dark: '#263633' },
-  '--dsw-alias-border-l2': { light: '#C2DAD3', dark: '#33473F' },
+  '--dsw-alias-border-l1': { light: '#C3DAD3', dark: '#3A4F49' },
+  '--dsw-alias-border-l2': { light: '#A9C8BE', dark: '#4C6760' },
+  // l3/l4 are the hairlines cards, lists and the tuning board use for their own
+  // separators. They were not overridden before, so the first-party neutral greys
+  // read as almost invisible against Sunna's mint grounds.
+  '--dsw-alias-border-l3': { light: '#93B8AD', dark: '#5F7D75' },
+  '--dsw-alias-border-l4': { light: '#7FA79C', dark: '#728F86' },
   '--dsw-alias-brand-primary': { light: '#08776F', dark: '#3FD0BC' },
   '--dsw-alias-label-primary': { light: '#12312B', dark: '#E8F3EF' },
   '--dsw-alias-label-secondary': { light: '#54736B', dark: '#8FA8A1' },

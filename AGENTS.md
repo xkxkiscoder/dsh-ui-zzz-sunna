@@ -38,7 +38,7 @@ npm run build     # 必须：prepare 已改为 prepack，本地 install 不再�
 ## 硬性约定
 
 - 注释解释*为什么*，不复述代码在*做什么*。读完代码就能知道的事不要写进注释。
-- 新增素材放 `assets/`，**同时**把扩展名加进 `src/paths.ts` 的 `ASSET_EXTENSIONS`。
+- 新增素材放 `assets/<用途>/<角色>/`（如 `backgrounds/sunna/`、`icons/airui/`、`videos/sunna/`），**同时**把扩展名加进 `src/paths.ts` 的 `ASSET_EXTENSIONS`。
 - 改 `test/client.test.mjs` 的断言之前，先确认不是实现写错了。
 - `tsconfig` 开了 `exactOptionalPropertyTypes`，可选属性要显式写 `| undefined`。
 
@@ -61,6 +61,34 @@ npm run build     # 必须：prepare 已改为 prepack，本地 install 不再�
 
 **素材走 http 路由，不要内联 base64。**
 换图只需替换 `assets/` 里的文件，不用碰 bundle。视频同理（`.mp4` 已在白名单里）。
+
+**透明要按白名单做，不要按黑名单打补丁。**
+壁纸是 `body::after` 的屏幕空间地面，放 `z-index: 0`，`#root` 抬到 `1`，功能界面（菜单、设置、
+全局页面）靠自己的实底天然挡住它。需要透的是 shell 装饰层：包含 `[data-shell-overlay]` 的容器链、
+frame 的所有直接子列（侧栏 / 中列 / 右列 / 底栏）、侧栏根层、composer 容器、会话根。**不要**
+反过来逐个找“哪些菜单不该透”——永远会漏，而且新加的面板不会自动被覆盖。
+
+**清背景要清 `background`，不是 `background-color`。**
+`[data-composer-seat]` 的底是 `linear-gradient(...)` 遮罩，`scrollFade`、`sidebar-fill` 也都是
+渐变。只改 `background-color` 会留下整条黑带；`background: transparent !important` 才清干净。
+
+**CSS Modules 类名是 `_name_hash_line`，匹配子串注意大小写。**
+侧栏底部的类叫 `_scrollFade_<hash>`，大写 `F`；原来那条 `span[class*="_fade"]` 匹配不到它，
+所以交界处一直黑。匹配哈希类优先用 `[class*="scrollFade"]` 这种模块名，别猜大小写，也尽量
+优先用 `data-*` 稳定钩子。
+
+**侧栏立绘不要和底色共用 `background` 层。**
+清侧栏底色会把立绘一起清掉；把人物放到侧栏根元素的 `::before`（负 z-index + `isolation: isolate`），
+底色透明、人物仍在，透明度滑块也只淡化人物不影响文字。
+
+**壁纸突然全黑，先找没去底的 shell 层。**
+依次怀疑：frame 的外层 wrapper、`centerCol`（会话模式下没有 `[data-global-panel]`，旧选择器会漏）、
+侧栏根层、composer seat、底栏内部容器。用 `npm run check` 之外，最好用真实生成的样式表在隔离
+画布截图验证四块：侧栏、中列、底栏、浮层。
+
+**模板字符串里的 CSS 注释不要用反引号。**
+`skin.ts` 的样式是模板字符串拼的，注释里写 `` `_scrollFade` `` 会提前结束字符串，测试直接报
+TS 语法错。要引用标识符就用普通引号或直接写名字。
 
 ## 发版
 
