@@ -100,6 +100,7 @@ export function buildSkinCss(): string {
   const leftArt = art(assetUrl(shipped('left').file))
   const rightArt = art(assetUrl(shipped('right').file))
   const petArt = art(assetUrl(shipped('pet').file))
+  const composerArt = art(assetUrl('backgrounds/wangxiang-tianshi/five-subjects.webp'))
   const leftArtDark = darkArt('left')
   const rightArtDark = darkArt('right')
   const petArtDark = darkArt('pet')
@@ -154,6 +155,28 @@ body:not([data-ds-dark-theme]) [data-sidebar-right-open] {
   transform: translate(-50%, -100%);
   opacity: var(--dsz-right-opacity, ${fallback('right', 'opacity', 100)});
   background-image: var(--dsz-right-image, ${rightArt});
+}
+
+/* Group portrait inside the composer card, as a quiet right-hand illustration behind the
+   controls. The card's module class is the only hook it exposes; its own position:
+   relative anchors the pseudo. isolation keeps the negative-z layer above the card's
+   fill and beneath its text and buttons, so the input still reads as one control. */
+[data-composer-seat] [class*="_card"] {
+  isolation: isolate;
+}
+
+[data-composer-seat] [class*="_card"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-image: ${composerArt};
+  background-repeat: no-repeat;
+  background-position: right 10px bottom 0;
+  background-size: contain;
+  opacity: 0.32;
+  pointer-events: none;
 }
 
 /* The pet is the one surface the pointer has to reach, because it is dragged into
@@ -428,6 +451,20 @@ export function buildBoardCss(): string {
 .${BOARD_CLASS}__fold:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgb(255 255 255 / 0.08));
   color: var(--dsw-alias-label-primary, #fff);
+}
+
+/* Fold control: the faction logo, not a drawn glyph. */
+.${BOARD_CLASS}__logo {
+  display: block;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.${BOARD_CLASS}[data-collapsed] .${BOARD_CLASS}__logo {
+  width: 28px;
+  height: 28px;
 }
 
 .${BOARD_CLASS}[data-collapsed] .${BOARD_CLASS}__body {

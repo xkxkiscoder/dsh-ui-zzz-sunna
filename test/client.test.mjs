@@ -257,12 +257,28 @@ test('left and right figures are independent free fixed elements with both axes'
   assert.equal(layerById('right').defaults.positionY, 100)
 })
 
+test('the group portrait is painted inside the composer card, behind its controls', () => {
+  // The card is the only surface that should carry the art, and it has to sit behind the
+  // text and buttons, hence the negative-z pseudo inside an isolated card.
+  const css = buildSkinCss()
+  assert.match(css, /\[data-composer-seat\] \[class\*="_card"\]\s*\{[^}]*isolation: isolate/)
+  const rule = css.match(/\[data-composer-seat\] \[class\*="_card"\]::after \{[^}]*\}/)
+  assert.ok(rule, 'the composer card needs its own art layer')
+  assert.match(rule[0], /z-index: -1/)
+  assert.match(rule[0], /pointer-events: none/)
+  assert.match(rule[0], /five-subjects\.webp/)
+  assert.match(rule[0], /opacity: 0\.32/)
+})
+
 test('the board sheet styles a theme picker', () => {
   // The picker is the only way to reach a theme other than the default, so a
   // missing style would leave the chips invisible instead of merely plain.
   const css = buildBoardCss()
   assert.match(css, new RegExp(`\\.${BOARD_CLASS}__themes`))
   assert.match(css, new RegExp(`\\.${BOARD_CLASS}__theme\\[data-active\\]`))
+  // The fold control uses the faction logo asset; it still needs its own box.
+  assert.match(css, new RegExp(`\\.${BOARD_CLASS}__logo\\s*\\{[^}]*object-fit: contain`))
+  assert.match(css, new RegExp(`\\.${BOARD_CLASS}\\[data-collapsed\\] \\.${BOARD_CLASS}__logo`))
 })
 
 test('the backdrop strength is the slider value, with no hidden factor', () => {

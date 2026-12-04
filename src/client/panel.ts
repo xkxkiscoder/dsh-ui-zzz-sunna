@@ -713,44 +713,22 @@ function splashSection(): HTMLElement {
   return section
 }
 
-/** The three paint dots on the palette glyph. */
-const PALETTE_DOTS: readonly { cx: number; cy: number }[] = [
-  { cx: 7.6, cy: 12.4 },
-  { cx: 9.8, cy: 8.4 },
-  { cx: 14.2, cy: 8.4 },
-]
+/** The faction logo used as the board's fold icon. */
+const BOARD_LOGO = 'icons/wangxiang-tianshi/wangxiang-tianshi.webp'
 
 /**
- * Build the palette glyph for the fold control, drawn at the shell's outline
- * weight so the collapsed board reads as one more icon button. Created through
- * createElementNS rather than markup, so the board parses no HTML at all.
- * @returns the glyph element.
+ * Build the fold control's logo. The asset route already serves the faction icon, so
+ * the board uses the same picture as the rest of the skin instead of a drawn glyph.
+ * @returns the image element.
  */
-function paletteGlyph(): SVGElement {
-  const ns = 'http://www.w3.org/2000/svg'
-  const svg = document.createElementNS(ns, 'svg')
-  svg.setAttribute('viewBox', '0 0 24 24')
-  svg.setAttribute('width', '18')
-  svg.setAttribute('height', '18')
-  svg.setAttribute('fill', 'none')
-  svg.setAttribute('stroke', 'currentColor')
-  svg.setAttribute('stroke-width', '1.6')
-  svg.setAttribute('stroke-linecap', 'round')
-  svg.setAttribute('stroke-linejoin', 'round')
-  svg.setAttribute('aria-hidden', 'true')
-
-  const board = document.createElementNS(ns, 'path')
-  board.setAttribute('d', 'M12 21a9 9 0 1 1 9-9c0 1.66-1.34 3-3 3h-1.6a2 2 0 0 0-1.4 3.42A1.8 1.8 0 0 1 12 21Z')
-  svg.append(board)
-
-  for (const dot of PALETTE_DOTS) {
-    const paint = document.createElementNS(ns, 'circle')
-    paint.setAttribute('cx', String(dot.cx))
-    paint.setAttribute('cy', String(dot.cy))
-    paint.setAttribute('r', '1.1')
-    svg.append(paint)
-  }
-  return svg
+function boardLogo(): HTMLImageElement {
+  const image = document.createElement('img')
+  image.className = `${BOARD_CLASS}__logo`
+  image.src = assetUrl(BOARD_LOGO) ?? ''
+  image.alt = ''
+  image.draggable = false
+  image.setAttribute('aria-hidden', 'true')
+  return image
 }
 
 /**
@@ -775,13 +753,13 @@ function buildPanel(
   head.className = `${BOARD_CLASS}__head`
   const title = document.createElement('span')
   title.className = `${BOARD_CLASS}__title`
-  title.textContent = '千夏外观'
+  title.textContent = '画板'
   const fold = document.createElement('button')
   fold.type = 'button'
   fold.className = `${BOARD_CLASS}__fold`
   fold.setAttribute('aria-label', '折叠或展开外观画板')
   fold.title = '折叠 / 展开'
-  fold.append(paletteGlyph())
+  fold.append(boardLogo())
   fold.addEventListener('click', () => {
     root.toggleAttribute('data-collapsed')
   })
