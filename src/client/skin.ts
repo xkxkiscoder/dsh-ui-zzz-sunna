@@ -31,7 +31,7 @@
  * frame, its columns and the conversation root. If either moves, re-point here
  * rather than at the shell.
  */
-import { BACKGROUND_BLEND, MSG_BG_FLAG, MSG_RADIUS_DEFAULT, MSG_RADIUS_VARIABLE, MSG_TINT_DEFAULT, MSG_TINT_VARIABLE, assetUrl, defaultTheme, layerById, resolveLayer } from './slots.ts'
+import { BACKGROUND_BLEND, DOCK_BG_FLAG, MSG_BG_FLAG, MSG_RADIUS_DEFAULT, MSG_RADIUS_VARIABLE, MSG_TINT_DEFAULT, MSG_TINT_VARIABLE, assetUrl, defaultTheme, layerById, resolveLayer } from './slots.ts'
 import type { ResolvedLayer } from './slots.ts'
 
 /** Id of the injected skin sheet, so re-registration replaces it instead of stacking. */
@@ -177,6 +177,18 @@ body:not([data-ds-dark-theme]) [data-sidebar-right-open] {
   background-size: contain;
   opacity: 0.32;
   pointer-events: none;
+}
+
+/* The statistics strip under the composer card. When enabled it carries the input
+   surface colour, nearly opaque, with the same radius as the message bubbles so the
+   small readings stay legible over the wallpaper. */
+html[${DOCK_BG_FLAG}] [data-composer-dock] {
+  background: color-mix(in srgb, var(--dsw-specific-input-major, #1f2e2b) 88%, transparent);
+  /* The dock has a first-party padding-top: 4px. Clipping to the content box keeps the
+     ground aligned with the readings instead of extending into that top gap, which
+     otherwise makes the text look low in the band. */
+  background-clip: content-box;
+  border-radius: calc(var(${MSG_RADIUS_VARIABLE}, ${String(MSG_RADIUS_DEFAULT)}) * 1px);
 }
 
 /* The pet is the one surface the pointer has to reach, because it is dragged into

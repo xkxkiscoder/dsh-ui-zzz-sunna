@@ -324,6 +324,16 @@ export const MSG_RADIUS_VARIABLE = '--dsz-msg-r'
 export const MSG_BG_FLAG = 'data-dsz-msg-bg'
 
 /**
+ * Whether the composer's statistics strip gets its own ground. Off means the readings
+ * sit on the wallpaper like any other bare surface; on gives them the input surface
+ * colour, rounded to match the message bubbles. Global like the message setting.
+ */
+export const DOCK_BG_DEFAULT = true
+
+/** Root attribute the board sets while the composer status strip has a ground. */
+export const DOCK_BG_FLAG = 'data-dsz-dock-bg'
+
+/**
  * The shipped themes, in board order. The first one is the default: it is what
  * `skin.ts` bakes in as the stylesheet fallback, so it paints even on a profile
  * where the board never mounts.

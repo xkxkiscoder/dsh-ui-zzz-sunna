@@ -270,6 +270,18 @@ test('the group portrait is painted inside the composer card, behind its control
   assert.match(rule[0], /opacity: 0\.32/)
 })
 
+test('the composer status strip has a gated ground with the bubble radius', () => {
+  // The dock under the input card has no first-party fill, so its readings would sit
+  // straight on the wallpaper. A board flag gates the ground, and the radius is shared
+  // with the message bubbles so the two read as the same material.
+  const css = buildSkinCss()
+  const rule = css.match(/html\[data-dsz-dock-bg\] \[data-composer-dock\] \{[^}]*\}/)
+  assert.ok(rule, 'the status strip rule must be gated by the dock flag')
+  assert.match(rule[0], /background: color-mix\(in srgb, var\(--dsw-specific-input-major/)
+  assert.match(rule[0], /background-clip: content-box/)
+  assert.match(rule[0], /border-radius: calc\(var\(--dsz-msg-r,/)
+})
+
 test('the board sheet styles a theme picker', () => {
   // The picker is the only way to reach a theme other than the default, so a
   // missing style would leave the chips invisible instead of merely plain.

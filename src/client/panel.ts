@@ -8,7 +8,7 @@
  * and tuning one theme never disturbs another. Storage is best-effort: a blocked
  * or full store costs persistence, never the live tweak.
  */
-import { CONTENT_BG_DEFAULT, CONTENT_BG_VARIABLE, LAYERS, MSG_BG_DEFAULT, MSG_BG_FLAG, MSG_RADIUS_DEFAULT, MSG_RADIUS_VARIABLE, MSG_TINT_DEFAULT, MSG_TINT_VARIABLE, THEMES, assetUrl, canonicalThemeId, defaultTheme, pickedVariant, resolveLayer, themeById } from './slots.ts'
+import { CONTENT_BG_DEFAULT, CONTENT_BG_VARIABLE, DOCK_BG_DEFAULT, DOCK_BG_FLAG, LAYERS, MSG_BG_DEFAULT, MSG_BG_FLAG, MSG_RADIUS_DEFAULT, MSG_RADIUS_VARIABLE, MSG_TINT_DEFAULT, MSG_TINT_VARIABLE, THEMES, assetUrl, canonicalThemeId, defaultTheme, pickedVariant, resolveLayer, themeById } from './slots.ts'
 import type { LayerSpec, LayerVariant, ResolvedLayer, ThemePack } from './slots.ts'
 import { BOARD_CLASS, BOARD_STYLE_ID, buildBoardCss } from './skin.ts'
 import { SPLASH_DURATION_DEFAULT, SPLASH_DURATION_KEY, loadSplashDuration } from './splash.ts'
@@ -21,7 +21,7 @@ const STORAGE_KEY = 'dsh-ui-zzz-sunna:board'
  * shipped default move, without changing what the user sees mid-flight — see
  * `migrate`.
  */
-const STATE_VERSION = 10
+const STATE_VERSION = 11
 
 /**
  * The factor the v1 stylesheet applied to the backdrop opacity. A slider at 100
@@ -62,6 +62,8 @@ interface BoardState {
   msgTint: number
   /** Corner radius of each message bubble, in pixels. */
   msgRadius: number
+  /** Whether the composer status strip has its own ground. */
+  dockBg: boolean
   layers: Record<string, Record<string, LayerState>>
 }
 
@@ -89,7 +91,7 @@ function layersOf(state: BoardState, theme: ThemePack): Record<string, LayerStat
 
 /** A fresh board state: the default theme, with nothing tuned yet. */
 function defaultState(): BoardState {
-  return { version: STATE_VERSION, theme: defaultTheme().id, contentBg: CONTENT_BG_DEFAULT, msgBg: MSG_BG_DEFAULT, msgTint: MSG_TINT_DEFAULT, msgRadius: MSG_RADIUS_DEFAULT, layers: {} }
+  return { version: STATE_VERSION, theme: defaultTheme().id, contentBg: CONTENT_BG_DEFAULT, msgBg: MSG_BG_DEFAULT, msgTint: MSG_TINT_DEFAULT, msgRadius: MSG_RADIUS_DEFAULT, dockBg: DOCK_BG_DEFAULT, layers: {} }
 }
 
 /** Copy whatever the stored entry provides onto a layer, field by field. */
@@ -235,6 +237,7 @@ function loadState(): BoardState {
   if (typeof entries.msgBg === 'boolean') state.msgBg = entries.msgBg
   if (typeof entries.msgTint === 'number') state.msgTint = entries.msgTint
   if (typeof entries.msgRadius === 'number') state.msgRadius = entries.msgRadius
+  if (typeof entries.dockBg === 'boolean') state.dockBg = entries.dockBg
 
   if (typeof entries.layers === 'object' && entries.layers !== null) {
     if (typeof entries.theme === 'string') state.theme = themeById(entries.theme).id
@@ -297,6 +300,7 @@ function applyState(state: BoardState): void {
   root.toggleAttribute(MSG_BG_FLAG, state.msgBg)
   root.style.setProperty(MSG_TINT_VARIABLE, String(state.msgTint))
   root.style.setProperty(MSG_RADIUS_VARIABLE, String(state.msgRadius))
+  root.toggleAttribute(DOCK_BG_FLAG, state.dockBg)
   const current = layersOf(state, theme)
   for (const layer of LAYERS) {
     const layerState = current[layer.id]
@@ -326,6 +330,7 @@ function clearState(): void {
   const root = document.documentElement
   root.removeAttribute('data-dsz-flush-sidebar')
   root.removeAttribute(MSG_BG_FLAG)
+  root.removeAttribute(DOCK_BG_FLAG)
   root.style.removeProperty(MSG_TINT_VARIABLE)
   root.style.removeProperty(MSG_RADIUS_VARIABLE)
   root.style.removeProperty(CONTENT_BG_VARIABLE)
@@ -648,6 +653,11 @@ function msgBgSection(state: BoardState, onChange: () => void): HTMLElement {
         state.msgRadius = value
         onChange()
       }),
+    // The status strip under the composer uses the same radius as the bubbles.
+    toggleRow('状态条底色', state.dockBg, value => {
+      state.dockBg = value
+      onChange()
+    }),
   )
 
   section.append(head, rows)
